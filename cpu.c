@@ -51,7 +51,6 @@ void fetch(CPU *cpu)
     /* halt 长 1 字节。主循环看到 HLT 后跳过后续阶段，PC 停在 halt 上。 */
     if (cpu->icode == I_HALT) {
         cpu->stat = HLT;
-        cpu->valP = cpu->pc + 1;
         return;
     }
 
@@ -78,7 +77,10 @@ void fetch(CPU *cpu)
         } else if (cpu->icode == I_PUSHQ || cpu->icode == I_POPQ) {
             valid_reg = (cpu->rA != RNONE && cpu->rB == RNONE);
         } else if (cpu->icode == I_RMMOVQ || cpu->icode == I_MRMOVQ) {
-            /* 本模拟器允许省略基址寄存器，译码时对应的 valB 为 0。 */
+            /* 当 %rbx = 100 时，下面两条指令都把 %rax 的值写到内存地址 108。
+             * rmmovq %rax, 8(%rbx)  地址 = 100 + 8 = 108
+             * rmmovq %rax, 108      省略基址寄存器，valB 取 0，地址 = 0 + 108 = 108
+             * 因此 rB 可以是 RNONE，rA 必须指定寄存器。 */
             valid_reg = (cpu->rA != RNONE);
         } else {
             valid_reg = (cpu->rA != RNONE && cpu->rB != RNONE);
@@ -185,8 +187,6 @@ void execute(CPU *cpu)
         case 3: /* xorq */
             cpu->valE = cpu->valB ^ cpu->valA;
             break;
-        default:
-            return;
         }
 
         /* 只有 OPq 更新条件码。andq 和 xorq 的 OF 取上面初始化的 0。 */
@@ -218,7 +218,6 @@ void memory_stage(CPU *cpu)
     switch (cpu->icode) {
     case I_RMMOVQ:
     case I_PUSHQ:
-        /* pushq %rsp 把旧 %rsp（valA）存到新栈顶（valE）。 */
         write_mem(cpu, cpu->valE, 8, cpu->valA);
         break;
     case I_MRMOVQ:
